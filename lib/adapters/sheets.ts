@@ -1,3 +1,4 @@
+import { fetchOutbound } from "@/lib/http/outbound";
 import type { Project, ProjectUpdate, UpdateSource } from "@/lib/types";
 
 export type SheetRow = {
@@ -77,7 +78,7 @@ export async function fetchSheetValues(): Promise<string[][]> {
   const range = process.env.GOOGLE_SHEETS_RANGE || "Updates!A1:F200";
   if (!id || !key) return [];
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}/values/${encodeURIComponent(range)}?key=${encodeURIComponent(key)}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(12_000) });
+  const response = await fetchOutbound(url, {}, { timeoutMs: 12_000, retries: 2 });
   if (!response.ok) {
     throw new Error(`Sheets request failed (${response.status}).`);
   }

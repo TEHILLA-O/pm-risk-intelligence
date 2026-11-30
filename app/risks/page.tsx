@@ -13,7 +13,7 @@ export default async function RisksPage({
   searchParams: Promise<{ project?: string; status?: string; severity?: string }>;
 }) {
   const params = await searchParams;
-  const store = getStore();
+  const store = await getStore();
   const now = new Date();
   const projectId = store.projects.some((project) => project.id === params.project) ? params.project : undefined;
   const status = (STATUSES as readonly string[]).includes(params.status ?? "") ? (params.status as RiskStatus) : undefined;

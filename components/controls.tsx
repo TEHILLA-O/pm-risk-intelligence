@@ -5,12 +5,13 @@ import { useState } from "react";
 import { COPY, IMPACT_LABELS, PROBABILITY_LABELS, STATUS_LABEL } from "@/lib/labels";
 import { STATUSES, type Project, type Risk } from "@/lib/types";
 
-export function RunAnalysis({ projectId }: { projectId?: string }) {
+export function RunAnalysis({ projectId, locked = false, reason }: { projectId?: string; locked?: boolean; reason?: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
   async function run() {
+    if (locked) return;
     setPending(true);
     setNote(null);
     try {
@@ -32,11 +33,11 @@ export function RunAnalysis({ projectId }: { projectId?: string }) {
 
   return (
     <div className="grid gap-1">
-      <button className="btn btn-primary" type="button" onClick={run} disabled={pending}>
+      <button className="btn btn-primary" type="button" onClick={run} disabled={pending || locked} aria-describedby={locked ? "run-lock" : undefined}>
         {pending ? COPY.running : COPY.run}
       </button>
-      <p className="status-line" role="status">
-        {note}
+      <p className="status-line" id="run-lock" role="status">
+        {note ?? (locked ? reason : null)}
       </p>
     </div>
   );
@@ -73,12 +74,13 @@ export function ProjectFilter({
   );
 }
 
-export function UpdateForm({ projects }: { projects: Project[] }) {
+export function UpdateForm({ projects, locked = false, reason }: { projects: Project[]; locked?: boolean; reason?: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
   async function onSubmit(formData: FormData) {
+    if (locked) return;
     setPending(true);
     setNote(null);
     try {
@@ -106,6 +108,7 @@ export function UpdateForm({ projects }: { projects: Project[] }) {
 
   return (
     <form action={onSubmit} className="grid gap-3">
+      <fieldset disabled={locked} className="grid gap-3 border-0 p-0">
       <label className="field">
         Project
         <select name="projectId" required defaultValue={projects[0]?.id}>
@@ -128,23 +131,25 @@ export function UpdateForm({ projects }: { projects: Project[] }) {
         Note
         <textarea name="body" required minLength={3} placeholder="The detail a reviewer should see" />
       </label>
-      <button className="btn btn-primary" type="submit" disabled={pending}>
+      <button className="btn btn-primary" type="submit" disabled={pending || locked}>
         {pending ? "Saving" : COPY.addUpdate}
       </button>
+      </fieldset>
       <p className="status-line" role="status">
-        {note}
+        {note ?? (locked ? reason : null)}
       </p>
     </form>
   );
 }
 
-export function SyncButton({ source }: { source: "sheets" | "notion" | "tickets" }) {
+export function SyncButton({ source, locked = false, reason }: { source: "sheets" | "notion" | "tickets"; locked?: boolean; reason?: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const path = source === "sheets" ? "/api/integrations/sheets" : source === "notion" ? "/api/integrations/notion" : "/api/integrations/tickets";
 
   async function sync() {
+    if (locked) return;
     setPending(true);
     setNote(null);
     try {
@@ -163,22 +168,23 @@ export function SyncButton({ source }: { source: "sheets" | "notion" | "tickets"
 
   return (
     <div className="grid gap-1">
-      <button className="btn btn-ghost btn-small" type="button" onClick={sync} disabled={pending}>
+      <button className="btn btn-ghost btn-small" type="button" onClick={sync} disabled={pending || locked}>
         {pending ? "Syncing" : COPY.sync}
       </button>
       <p className="status-line" role="status">
-        {note}
+        {note ?? (locked ? reason : null)}
       </p>
     </div>
   );
 }
 
-export function DispatchButton() {
+export function DispatchButton({ locked = false, reason }: { locked?: boolean; reason?: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
   async function dispatch() {
+    if (locked) return;
     setPending(true);
     setNote(null);
     try {
@@ -197,22 +203,23 @@ export function DispatchButton() {
 
   return (
     <div className="grid gap-1">
-      <button className="btn btn-copper btn-small" type="button" onClick={dispatch} disabled={pending}>
+      <button className="btn btn-copper btn-small" type="button" onClick={dispatch} disabled={pending || locked}>
         {pending ? "Dispatching" : COPY.dispatch}
       </button>
       <p className="status-line" role="status">
-        {note}
+        {note ?? (locked ? reason : null)}
       </p>
     </div>
   );
 }
 
-export function ApproveButton({ id }: { id: string }) {
+export function ApproveButton({ id, locked = false, reason }: { id: string; locked?: boolean; reason?: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
   async function approve() {
+    if (locked) return;
     setPending(true);
     setNote(null);
     try {
@@ -230,21 +237,22 @@ export function ApproveButton({ id }: { id: string }) {
 
   return (
     <div className="grid justify-items-start gap-1">
-      <button className="btn btn-primary btn-small" type="button" onClick={approve} disabled={pending}>
+      <button className="btn btn-primary btn-small" type="button" onClick={approve} disabled={pending || locked}>
         {pending ? "Sending" : COPY.approve}
       </button>
       <p className="status-line" role="status">
-        {note}
+        {note ?? (locked ? reason : null)}
       </p>
     </div>
   );
 }
 
-export function DraftButtons({ riskId }: { riskId: string }) {
+export function DraftButtons({ riskId, locked = false, reason }: { riskId: string; locked?: boolean; reason?: string }) {
   const router = useRouter();
   const [note, setNote] = useState<string | null>(null);
 
   async function draft(channel: "slack" | "email") {
+    if (locked) return;
     setNote(null);
     const response = await fetch("/api/drafts", {
       method: "POST",
@@ -262,25 +270,26 @@ export function DraftButtons({ riskId }: { riskId: string }) {
 
   return (
     <div className="flex flex-wrap gap-2">
-      <button className="btn btn-ghost btn-small" type="button" onClick={() => draft("slack")}>
+      <button className="btn btn-ghost btn-small" type="button" onClick={() => draft("slack")} disabled={locked}>
         {COPY.draftSlack}
       </button>
-      <button className="btn btn-ghost btn-small" type="button" onClick={() => draft("email")}>
+      <button className="btn btn-ghost btn-small" type="button" onClick={() => draft("email")} disabled={locked}>
         {COPY.draftEmail}
       </button>
       <p className="status-line basis-full" role="status">
-        {note}
+        {note ?? (locked ? reason : null)}
       </p>
     </div>
   );
 }
 
-export function RiskForm({ risk }: { risk: Risk }) {
+export function RiskForm({ risk, locked = false, reason }: { risk: Risk; locked?: boolean; reason?: string }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
 
   async function save(formData: FormData) {
+    if (locked) return;
     setPending(true);
     setNote(null);
     try {
@@ -307,6 +316,7 @@ export function RiskForm({ risk }: { risk: Risk }) {
   }
 
   async function setMitigation(mitigationId: string, mitigationStatus: "accepted" | "done") {
+    if (locked) return;
     setNote(null);
     const response = await fetch(`/api/risks/${risk.id}`, {
       method: "PATCH",
@@ -323,6 +333,7 @@ export function RiskForm({ risk }: { risk: Risk }) {
   return (
     <div className="grid gap-4">
       <form action={save} className="grid gap-3">
+        <fieldset disabled={locked} className="grid gap-3 border-0 p-0">
         <label className="field">
           {COPY.owner}
           <input name="owner" required minLength={2} defaultValue={risk.owner} />
@@ -363,9 +374,10 @@ export function RiskForm({ risk }: { risk: Risk }) {
             </select>
           </label>
         </div>
-        <button className="btn btn-primary" type="submit" disabled={pending}>
+        <button className="btn btn-primary" type="submit" disabled={pending || locked}>
           {pending ? "Saving" : COPY.save}
         </button>
+        </fieldset>
       </form>
       <ul className="grid gap-2">
         {risk.mitigations.map((item) => (
@@ -378,12 +390,12 @@ export function RiskForm({ risk }: { risk: Risk }) {
             </span>
             <span className="flex gap-2">
               {item.status === "proposed" && (
-                <button className="btn btn-ghost btn-small" type="button" onClick={() => setMitigation(item.id, "accepted")}>
+                <button className="btn btn-ghost btn-small" type="button" onClick={() => setMitigation(item.id, "accepted")} disabled={locked}>
                   {COPY.accept}
                 </button>
               )}
               {item.status !== "done" && (
-                <button className="btn btn-ghost btn-small" type="button" onClick={() => setMitigation(item.id, "done")}>
+                <button className="btn btn-ghost btn-small" type="button" onClick={() => setMitigation(item.id, "done")} disabled={locked}>
                   {COPY.markDone}
                 </button>
               )}
@@ -392,7 +404,7 @@ export function RiskForm({ risk }: { risk: Risk }) {
         ))}
       </ul>
       <p className="status-line" role="status">
-        {note}
+        {note ?? (locked ? reason : null)}
       </p>
     </div>
   );

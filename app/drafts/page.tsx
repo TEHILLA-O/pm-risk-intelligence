@@ -2,10 +2,14 @@ import Link from "next/link";
 import { ApproveButton } from "@/components/controls";
 import { formatWhen } from "@/lib/format";
 import { gmailConfigured, slackConfigured } from "@/lib/adapters/messages";
+import { adminReason, pageAccess } from "@/lib/auth/access";
 import { getStore } from "@/lib/store/store";
 
-export default function DraftsPage() {
-  const store = getStore();
+export const metadata = { title: "Drafts" };
+
+export default async function DraftsPage() {
+  const [store, access] = await Promise.all([getStore(), pageAccess()]);
+  const reason = adminReason(access);
   const now = new Date();
   const risks = new Map(store.risks.map((risk) => [risk.id, risk]));
   return (
@@ -41,7 +45,7 @@ export default function DraftsPage() {
               <p className="mt-3 text-sm">{draft.note}</p>
               {draft.status !== "sent" && (
                 <div className="mt-3">
-                  <ApproveButton id={draft.id} />
+                  <ApproveButton id={draft.id} locked={!access.canAdmin} reason={reason} />
                 </div>
               )}
             </li>

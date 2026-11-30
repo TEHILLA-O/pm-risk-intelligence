@@ -1,12 +1,15 @@
+import { api } from "@/lib/http/api";
+import { jsonError } from "@/lib/http/json";
+import { log } from "@/lib/observe/log";
 import { syncTickets } from "@/lib/store/store";
 
 export const dynamic = "force-dynamic";
 
-export async function POST() {
+export const POST = api(async () => {
   try {
-    const result = await syncTickets();
-    return Response.json(result);
-  } catch {
-    return Response.json({ error: "Tickets could not be read." }, { status: 502 });
+    return Response.json(await syncTickets());
+  } catch (error) {
+    log("error", "tickets.failed", { message: error instanceof Error ? error.message : "error" });
+    return jsonError(502, "Tickets could not be read.");
   }
-}
+}, "write");

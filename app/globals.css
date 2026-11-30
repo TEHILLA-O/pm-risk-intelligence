@@ -98,8 +98,23 @@ body {
 }
 
 .btn:disabled {
-  cursor: progress;
+  cursor: not-allowed;
   opacity: 0.7;
+}
+
+.banner {
+  margin: 0 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #f8ebcf;
+  color: var(--ink);
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.banner a {
+  color: var(--copper);
 }
 
 .btn-primary {
@@ -353,6 +368,11 @@ body {
 }
 
 @media (max-width: 720px) {
+  .field input,
+  .field select,
+  .field textarea {
+    font-size: 16px;
+  }
   .register thead { display: none; }
   .register tr {
     display: block;

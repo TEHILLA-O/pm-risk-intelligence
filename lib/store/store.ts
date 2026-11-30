@@ -8,7 +8,10 @@ import { fetchJiraTickets, ticketsMode, ticketsToUpdates } from "@/lib/adapters/
 import { analyzeUpdates } from "@/lib/ai/provider";
 import { applyCandidates, runSentence } from "@/lib/analysis/register";
 import { severityFor } from "@/lib/analysis/score";
-import { buildSeed } from "@/lib/store/seed";
+import { recordAudit } from "@/lib/observe/audit";
+import { memoryStore } from "@/lib/store/memory";
+import { databaseUrl, loadSnapshot, withLockedStore } from "@/lib/store/postgres";
+import type { Store } from "@/lib/store/types";
 import {
   isOpenStatus,
   type Draft,
@@ -22,32 +25,20 @@ import {
   type UpdateSource,
 } from "@/lib/types";
 
-export type Store = {
-  projects: ReturnType<typeof buildSeed>["projects"];
-  updates: ProjectUpdate[];
-  risks: Risk[];
-  drafts: Draft[];
-  outbox: MakeOutboxItem[];
-  lastRun: RunSummary | null;
-  flags: { sheets: boolean; notion: boolean; tickets: boolean };
-  seq: number;
-};
+export type { Store } from "@/lib/store/types";
 
-type GlobalStore = typeof globalThis & { __marlowRisk?: Store };
-
-function bag(): GlobalStore {
-  return globalThis as GlobalStore;
+async function readStore(): Promise<Store> {
+  if (!databaseUrl()) return memoryStore();
+  return loadSnapshot();
 }
 
-export function resetStore(now = new Date()): Store {
-  const seed = buildSeed(now);
-  const store: Store = { ...seed, flags: { sheets: false, notion: false, tickets: false }, seq: 100 };
-  bag().__marlowRisk = store;
-  return store;
+async function change<T>(fn: (store: Store) => Promise<T> | T): Promise<T> {
+  if (!databaseUrl()) return fn(memoryStore());
+  return withLockedStore(fn);
 }
 
-export function getStore(): Store {
-  return bag().__marlowRisk ?? resetStore();
+export async function getStore(): Promise<Store> {
+  return readStore();
 }
 
 function nid(store: Store, prefix: string): string {
@@ -65,19 +56,22 @@ export type RiskPatch = {
   mitigationStatus?: Mitigation["status"];
 };
 
-export function addUpdate(input: {
-  projectId: string;
-  source: UpdateSource;
-  title: string;
-  body: string;
-  author: string;
-  happenedAt?: string;
-  externalRef?: string;
-  ticketKey?: string;
-}): ProjectUpdate {
-  const store = getStore();
-  if (input.externalRef && store.updates.some((update) => update.externalRef === input.externalRef)) {
-    return store.updates.find((update) => update.externalRef === input.externalRef)!;
+export function addUpdateOn(
+  store: Store,
+  input: {
+    projectId: string;
+    source: UpdateSource;
+    title: string;
+    body: string;
+    author: string;
+    happenedAt?: string;
+    externalRef?: string;
+    ticketKey?: string;
+  },
+): { update: ProjectUpdate; created: boolean } {
+  if (input.externalRef) {
+    const existing = store.updates.find((update) => update.externalRef === input.externalRef);
+    if (existing) return { update: existing, created: false };
   }
   const update: ProjectUpdate = {
     id: nid(store, "upd"),
@@ -92,6 +86,21 @@ export function addUpdate(input: {
     processed: false,
   };
   store.updates.unshift(update);
+  return { update, created: true };
+}
+
+export async function addUpdate(input: {
+  projectId: string;
+  source: UpdateSource;
+  title: string;
+  body: string;
+  author: string;
+  happenedAt?: string;
+  externalRef?: string;
+  ticketKey?: string;
+}): Promise<ProjectUpdate> {
+  const { update, created } = await change((store) => addUpdateOn(store, input));
+  if (created) await recordAudit({ action: "update.add", target: update.id, detail: "Added a project update." });
   return update;
 }
 
@@ -101,42 +110,51 @@ export async function runAnalysis(options: { projectId?: string } = {}): Promise
   created: string[];
   merged: { riskId: string; updateIds: string[] }[];
 }> {
-  const store = getStore();
-  const now = new Date();
-  const updates = store.updates.filter(
+  const preview = await readStore();
+  const pending = preview.updates.filter(
     (update) => !update.processed && (!options.projectId || update.projectId === options.projectId),
   );
-  const leads = new Map(store.projects.map((project) => [project.id, project.lead]));
-  const analysis = await analyzeUpdates(store.projects, updates);
-  const applied = applyCandidates(store.risks, analysis.candidates, updates, leads, now);
-  store.risks = applied.risks;
-  for (const update of updates) update.processed = true;
-
-  for (const risk of applied.created) queue(store, risk, "risk.created", now);
-  for (const item of applied.merged) {
-    const risk = store.risks.find((entry) => entry.id === item.riskId);
-    if (risk) queue(store, risk, "risk.merged", now);
-  }
+  const analysis = await analyzeUpdates(preview.projects, pending);
+  const pendingIds = new Set(pending.map((update) => update.id));
+  const result = await change((store) => {
+    const now = new Date();
+    const updates = store.updates.filter((update) => pendingIds.has(update.id) && !update.processed);
+    const leads = new Map(store.projects.map((project) => [project.id, project.lead]));
+    const applied = applyCandidates(store.risks, analysis.candidates, updates, leads, now);
+    store.risks = applied.risks;
+    for (const update of updates) update.processed = true;
+    for (const risk of applied.created) queue(store, risk, "risk.created", now);
+    for (const item of applied.merged) {
+      const risk = store.risks.find((entry) => entry.id === item.riskId);
+      if (risk) queue(store, risk, "risk.merged", now);
+    }
+    const run: RunSummary = {
+      id: nid(store, "run"),
+      at: now.toISOString(),
+      model: analysis.model,
+      usedFallback: analysis.usedFallback,
+      updatesConsidered: updates.length,
+      candidates: analysis.candidates.length,
+      created: applied.created.length,
+      merged: applied.merged.length,
+      mitigations: applied.created.reduce((sum, risk) => sum + risk.mitigations.length, 0),
+      openRisks: store.risks.filter((risk) => isOpenStatus(risk.status)).length,
+    };
+    store.lastRun = run;
+    return { run, sentence: runSentence(run), created: applied.created.map((risk) => risk.id), merged: applied.merged };
+  });
+  await recordAudit({ action: "analysis.run", target: result.run.id, detail: result.sentence });
   if (process.env.MAKE_AUTO_DISPATCH === "true") await dispatchQueued();
-
-  const run: RunSummary = {
-    id: nid(store, "run"),
-    at: now.toISOString(),
-    model: analysis.model,
-    usedFallback: analysis.usedFallback,
-    updatesConsidered: updates.length,
-    candidates: analysis.candidates.length,
-    created: applied.created.length,
-    merged: applied.merged.length,
-    mitigations: applied.created.reduce((sum, risk) => sum + risk.mitigations.length, 0),
-    openRisks: store.risks.filter((risk) => isOpenStatus(risk.status)).length,
-  };
-  store.lastRun = run;
-  return { run, sentence: runSentence(run), created: applied.created.map((risk) => risk.id), merged: applied.merged };
+  return result;
 }
 
-export function patchRisk(id: string, patch: RiskPatch): Risk | undefined {
-  const store = getStore();
+export async function patchRisk(id: string, patch: RiskPatch): Promise<Risk | undefined> {
+  const risk = await change((store) => patchRiskOn(store, id, patch));
+  if (risk) await recordAudit({ action: "risk.update", target: risk.id, detail: "Updated a risk." });
+  return risk;
+}
+
+function patchRiskOn(store: Store, id: string, patch: RiskPatch): Risk | undefined {
   const risk = store.risks.find((entry) => entry.id === id);
   if (!risk) return undefined;
   const beforeP = risk.probability;
@@ -171,51 +189,66 @@ export function patchRisk(id: string, patch: RiskPatch): Risk | undefined {
   return risk;
 }
 
-export function createDraft(riskId: string, channel: Draft["channel"]): Draft | undefined {
-  const store = getStore();
-  const risk = store.risks.find((entry) => entry.id === riskId);
-  if (!risk) return undefined;
-  const project = store.projects.find((entry) => entry.id === risk.projectId);
-  const copy = draftCopy(risk, project, channel);
-  const draft: Draft = {
-    id: nid(store, "draft"),
-    riskId,
-    channel,
-    to: channel === "email" ? `${slug(risk.owner)}@marlow.example` : copy.to,
-    subject: copy.subject,
-    body: copy.body,
-    status: "draft",
-    note: "Waiting for a person to approve.",
-    createdAt: new Date().toISOString(),
-  };
-  store.drafts.unshift(draft);
+export async function createDraft(riskId: string, channel: Draft["channel"]): Promise<Draft | undefined> {
+  const draft = await change((store) => {
+    const risk = store.risks.find((entry) => entry.id === riskId);
+    if (!risk) return undefined;
+    const project = store.projects.find((entry) => entry.id === risk.projectId);
+    const copy = draftCopy(risk, project, channel);
+    const next: Draft = {
+      id: nid(store, "draft"),
+      riskId,
+      channel,
+      to: channel === "email" ? `${slug(risk.owner)}@marlow.example` : copy.to,
+      subject: copy.subject,
+      body: copy.body,
+      status: "draft",
+      note: "Waiting for a person to approve.",
+      createdAt: new Date().toISOString(),
+    };
+    store.drafts.unshift(next);
+    return next;
+  });
+  if (draft) await recordAudit({ action: "draft.create", target: draft.id, detail: "Created a draft." });
   return draft;
 }
 
 export async function approveDraft(id: string): Promise<Draft | undefined> {
-  const store = getStore();
-  const draft = store.drafts.find((entry) => entry.id === id);
-  if (!draft) return undefined;
-  if (draft.status === "sent") return draft;
-  const channelReady = draft.channel === "slack" ? slackConfigured() : gmailConfigured();
+  const current = await readStore();
+  const existing = current.drafts.find((entry) => entry.id === id);
+  if (!existing) return undefined;
+  if (existing.status === "sent") return existing;
+  const channelReady = existing.channel === "slack" ? slackConfigured() : gmailConfigured();
   if (!channelReady) {
-    draft.status = "approved";
-    draft.note = "Approved. Nothing was sent because the channel is not connected.";
+    const draft = await change((store) => {
+      const item = store.drafts.find((entry) => entry.id === id);
+      if (!item) return undefined;
+      item.status = "approved";
+      item.note = "Approved. Nothing was sent because the channel is not connected.";
+      return item;
+    });
+    if (draft) await recordAudit({ action: "draft.approve", target: draft.id, detail: "Approved a draft without sending." });
     return draft;
   }
-  const result = draft.channel === "slack" ? await sendSlack(draft.body) : await sendEmail(draft);
-  draft.status = result.ok ? "sent" : "failed";
-  draft.note = result.detail;
+  const result = existing.channel === "slack" ? await sendSlack(existing.body) : await sendEmail(existing);
+  const draft = await change((store) => {
+    const item = store.drafts.find((entry) => entry.id === id);
+    if (!item) return undefined;
+    item.status = result.ok ? "sent" : "failed";
+    item.note = result.detail;
+    return item;
+  });
+  if (draft) await recordAudit({ action: "draft.approve", target: draft.id, detail: result.ok ? "Approved a draft and sent it." : "Approval did not send." });
   return draft;
 }
 
 export async function syncSheets(): Promise<{ mode: "live" | "mock"; imported: number }> {
-  const store = getStore();
   const mode = sheetsMode();
+  const preview = await readStore();
   const values =
     mode === "live"
       ? await fetchSheetValues()
-      : store.flags.sheets
+      : preview.flags.sheets
         ? []
         : [
             [
@@ -227,21 +260,23 @@ export async function syncSheets(): Promise<{ mode: "live" | "mock"; imported: n
               "",
             ],
           ];
-  if (mode === "mock") store.flags.sheets = true;
-  const rows = parseSheetValues(values);
-  const imported = importMany(
-    sheetRowsToUpdates(rows, store.projects, new Date(), (index) => nid(store, `sheet${index}`)),
-  );
-  return { mode, imported };
+  const result = await change((store) => {
+    if (mode === "mock") store.flags.sheets = true;
+    const rows = parseSheetValues(values);
+    const imported = importMany(store, sheetRowsToUpdates(rows, store.projects, new Date(), (index) => nid(store, `sheet${index}`)));
+    return { mode, imported };
+  });
+  await recordAudit({ action: "source.sheets", detail: `Synced Google Sheets. Imported ${result.imported}.` });
+  return result;
 }
 
 export async function syncNotion(): Promise<{ mode: "live" | "mock"; imported: number }> {
-  const store = getStore();
   const mode = notionMode();
+  const preview = await readStore();
   const pages =
     mode === "live"
       ? await fetchNotionPages()
-      : store.flags.notion
+      : preview.flags.notion
         ? []
         : [
             {
@@ -262,20 +297,22 @@ export async function syncNotion(): Promise<{ mode: "live" | "mock"; imported: n
               },
             },
           ];
-  if (mode === "mock") store.flags.notion = true;
-  const imported = importMany(
-    notionPagesToUpdates(pages, store.projects, new Date(), (index) => nid(store, `notion${index}`)),
-  );
-  return { mode, imported };
+  const result = await change((store) => {
+    if (mode === "mock") store.flags.notion = true;
+    const imported = importMany(store, notionPagesToUpdates(pages, store.projects, new Date(), (index) => nid(store, `notion${index}`)));
+    return { mode, imported };
+  });
+  await recordAudit({ action: "source.notion", detail: `Synced Notion. Imported ${result.imported}.` });
+  return result;
 }
 
 export async function syncTickets(): Promise<{ mode: "live" | "mock"; imported: number }> {
-  const store = getStore();
   const mode = ticketsMode();
+  const preview = await readStore();
   const tickets =
     mode === "live"
       ? await fetchJiraTickets()
-      : store.flags.tickets
+      : preview.flags.tickets
         ? []
         : [
             {
@@ -288,47 +325,60 @@ export async function syncTickets(): Promise<{ mode: "live" | "mock"; imported: 
               updated: new Date().toISOString(),
             },
           ];
-  if (mode === "mock") store.flags.tickets = true;
-  const imported = importMany(ticketsToUpdates(tickets, store.projects, (index) => nid(store, `ticket${index}`)));
-  return { mode, imported };
+  const result = await change((store) => {
+    if (mode === "mock") store.flags.tickets = true;
+    const imported = importMany(store, ticketsToUpdates(tickets, store.projects, (index) => nid(store, `ticket${index}`)));
+    return { mode, imported };
+  });
+  await recordAudit({ action: "source.tickets", detail: `Synced tickets. Imported ${result.imported}.` });
+  return result;
 }
 
-export function ingestMake(input: MakeInbound): { update: ProjectUpdate; projectId: string } | { error: string } {
-  const store = getStore();
+export async function ingestMake(input: MakeInbound): Promise<{ update: ProjectUpdate; projectId: string } | { error: string }> {
   const parsed = makeInboundSchema.parse(input);
-  const projectId = resolveProjectId(parsed, store.projects);
-  if (!projectId) return { error: "That project is not in the studio." };
-  const update = addUpdate({
-    projectId,
-    source: "make",
-    title: parsed.title,
-    body: parsed.body,
-    author: parsed.author?.trim() || "Make",
-    happenedAt: parsed.happenedAt,
-    externalRef: parsed.externalRef ? `make:${parsed.externalRef}` : undefined,
+  const result = await change((store) => {
+    const projectId = resolveProjectId(parsed, store.projects);
+    if (!projectId) return { error: "That project is not in the studio." as const };
+    const { update } = addUpdateOn(store, {
+      projectId,
+      source: "make",
+      title: parsed.title,
+      body: parsed.body,
+      author: parsed.author?.trim() || "Make",
+      happenedAt: parsed.happenedAt,
+      externalRef: parsed.externalRef ? `make:${parsed.externalRef}` : undefined,
+    });
+    return { update, projectId };
   });
-  return { update, projectId };
+  if (!("error" in result)) await recordAudit({ action: "make.ingest", target: result.update.id, detail: "Accepted a Make update." });
+  return result;
 }
 
 export async function dispatchQueued(): Promise<MakeOutboxItem[]> {
-  const store = getStore();
+  const preview = await readStore();
+  const queued = preview.outbox.filter((item) => item.status === "queued");
   const touched: MakeOutboxItem[] = [];
-  for (const item of store.outbox) {
-    if (item.status !== "queued") continue;
+  for (const item of queued) {
     const result = await dispatchMake(item);
-    item.status = result.status;
-    item.detail = result.detail;
-    touched.push(item);
+    const saved = await change((store) => {
+      const current = store.outbox.find((entry) => entry.id === item.id);
+      if (!current || current.status !== "queued") return undefined;
+      current.status = result.status;
+      current.detail = result.detail;
+      return current;
+    });
+    if (saved) touched.push(saved);
   }
+  if (touched.length > 0) await recordAudit({ action: "make.dispatch", detail: `Dispatched ${touched.length} Make events.` });
   return touched;
 }
 
-function importMany(incoming: ProjectUpdate[]): number {
+function importMany(store: Store, incoming: ProjectUpdate[]): number {
   let count = 0;
   for (const update of incoming) {
-    const before = getStore().updates.length;
-    addUpdate(update);
-    if (getStore().updates.length > before) count += 1;
+    const before = store.updates.length;
+    addUpdateOn(store, update);
+    if (store.updates.length > before) count += 1;
   }
   return count;
 }

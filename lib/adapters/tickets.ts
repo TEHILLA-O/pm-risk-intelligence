@@ -1,3 +1,4 @@
+import { fetchOutbound } from "@/lib/http/outbound";
 import type { Project, ProjectUpdate } from "@/lib/types";
 import { matchProject } from "@/lib/adapters/sheets";
 
@@ -46,13 +47,16 @@ export async function fetchJiraTickets(): Promise<Ticket[]> {
   if (!base || !email || !token) return [];
   const jql = process.env.JIRA_JQL || "statusCategory != Done ORDER BY updated DESC";
   const url = `${base}/rest/api/3/search?jql=${encodeURIComponent(jql)}&maxResults=20&fields=summary,description,reporter,updated,project`;
-  const response = await fetch(url, {
-    headers: {
-      authorization: `Basic ${Buffer.from(`${email}:${token}`).toString("base64")}`,
-      accept: "application/json",
+  const response = await fetchOutbound(
+    url,
+    {
+      headers: {
+        authorization: `Basic ${Buffer.from(`${email}:${token}`).toString("base64")}`,
+        accept: "application/json",
+      },
     },
-    signal: AbortSignal.timeout(12_000),
-  });
+    { timeoutMs: 12_000, retries: 2 },
+  );
   if (!response.ok) throw new Error(`Ticket request failed (${response.status}).`);
   const payload = (await response.json()) as {
     issues?: {

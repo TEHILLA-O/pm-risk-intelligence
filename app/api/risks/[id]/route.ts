@@ -1,36 +1,32 @@
-import { z } from "zod";
+import { api } from "@/lib/http/api";
+import { jsonError } from "@/lib/http/json";
+import { readJson } from "@/lib/http/read";
+import { idSchema, riskPatchSchema } from "@/lib/http/schemas";
 import { getStore, patchRisk } from "@/lib/store/store";
-import { STATUSES } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-const score = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]);
+async function readId(context: { params: Promise<{ id: string }> }) {
+  const { id } = await context.params;
+  const parsed = idSchema.safeParse(id);
+  if (!parsed.success) return { ok: false as const, response: jsonError(400, "That risk is not in the register.") };
+  return { ok: true as const, id: parsed.data };
+}
 
-const patchSchema = z.object({
-  owner: z.string().min(2).max(80).optional(),
-  status: z.enum(STATUSES).optional(),
-  reviewDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  probability: score.optional(),
-  impact: score.optional(),
-  mitigationId: z.string().optional(),
-  mitigationStatus: z.enum(["proposed", "accepted", "done"]).optional(),
+export const GET = api(async (_request, context: { params: Promise<{ id: string }> }) => {
+  const id = await readId(context);
+  if (!id.ok) return id.response;
+  const risk = (await getStore()).risks.find((entry) => entry.id === id.id);
+  if (!risk) return jsonError(404, "That risk is not in the register.");
+  return Response.json({ risk });
 });
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
-  const { id } = await context.params;
-  const risk = getStore().risks.find((entry) => entry.id === id);
-  if (!risk) return Response.json({ error: "That risk is not in the register." }, { status: 404 });
+export const PATCH = api(async (request, context: { params: Promise<{ id: string }> }) => {
+  const id = await readId(context);
+  if (!id.ok) return id.response;
+  const body = await readJson(request, riskPatchSchema);
+  if (!body.ok) return body.response;
+  const risk = await patchRisk(id.id, body.data);
+  if (!risk) return jsonError(404, "That risk is not in the register.");
   return Response.json({ risk });
-}
-
-export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
-  const { id } = await context.params;
-  const json = await request.json().catch(() => null);
-  const parsed = patchSchema.safeParse(json);
-  if (!parsed.success) {
-    return Response.json({ error: "The register change could not be read." }, { status: 400 });
-  }
-  const risk = patchRisk(id, parsed.data);
-  if (!risk) return Response.json({ error: "That risk is not in the register." }, { status: 404 });
-  return Response.json({ risk });
-}
+}, "write");

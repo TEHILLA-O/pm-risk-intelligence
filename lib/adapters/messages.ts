@@ -1,3 +1,4 @@
+import { fetchOutbound } from "@/lib/http/outbound";
 import type { Draft, Project, Risk } from "@/lib/types";
 import { CATEGORY_LABEL, IMPACT_LABELS, PROBABILITY_LABELS, SEVERITY_LABEL } from "@/lib/labels";
 import { severityFor } from "@/lib/analysis/score";
@@ -42,15 +43,18 @@ export async function sendSlack(text: string): Promise<{ ok: boolean; detail: st
   const token = process.env.SLACK_BOT_TOKEN;
   const channel = process.env.SLACK_CHANNEL_ID;
   if (!token || !channel) return { ok: false, detail: "Slack is not connected." };
-  const response = await fetch("https://slack.com/api/chat.postMessage", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
+  const response = await fetchOutbound(
+    "https://slack.com/api/chat.postMessage",
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ channel, text, unfurl_links: false }),
     },
-    body: JSON.stringify({ channel, text, unfurl_links: false }),
-    signal: AbortSignal.timeout(12_000),
-  });
+    { timeoutMs: 12_000, retries: 1 },
+  );
   const payload = (await response.json()) as { ok?: boolean; error?: string };
   if (!response.ok || !payload.ok) {
     return { ok: false, detail: "Slack refused the message." };
@@ -72,15 +76,18 @@ export async function sendEmail(draft: Pick<Draft, "to" | "subject" | "body">): 
     draft.body,
   ].join("\r\n");
   const raw = Buffer.from(mime).toString("base64url");
-  const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
+  const response = await fetchOutbound(
+    "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ raw }),
     },
-    body: JSON.stringify({ raw }),
-    signal: AbortSignal.timeout(12_000),
-  });
+    { timeoutMs: 12_000, retries: 1 },
+  );
   if (!response.ok) return { ok: false, detail: "Gmail refused the message." };
   return { ok: true, detail: "Sent with Gmail after approval." };
 }

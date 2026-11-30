@@ -1,3 +1,4 @@
+import { fetchOutbound } from "@/lib/http/outbound";
 import { identifyWithRules } from "@/lib/analysis/identify";
 import { analysisSchema, parseModelJson, type AnalysisPayload } from "@/lib/analysis/schema";
 import { stripHyphens } from "@/lib/format";
@@ -18,7 +19,7 @@ type ChatBody = {
 };
 
 async function postJson(url: string, init: RequestInit): Promise<unknown> {
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(20_000) });
+  const response = await fetchOutbound(url, init, { timeoutMs: 20_000, retries: 2 });
   if (!response.ok) {
     throw new Error(`Model request failed (${response.status}).`);
   }
