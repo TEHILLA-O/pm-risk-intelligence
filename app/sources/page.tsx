@@ -7,10 +7,15 @@ import { sheetsMode } from "@/lib/adapters/sheets";
 import { ticketsMode } from "@/lib/adapters/tickets";
 import { configuredModel } from "@/lib/ai/provider";
 import { formatWhen } from "@/lib/format";
+import { adminReason, pageAccess, writeReason } from "@/lib/auth/access";
 import { getStore } from "@/lib/store/store";
 
-export default function SourcesPage() {
-  const store = getStore();
+export const metadata = { title: "Sources" };
+
+export default async function SourcesPage() {
+  const [store, access] = await Promise.all([getStore(), pageAccess()]);
+  const write = writeReason(access);
+  const admin = adminReason(access);
   const now = new Date();
   const model = configuredModel();
   return (
@@ -24,16 +29,16 @@ export default function SourcesPage() {
       </header>
       <div className="grid gap-3 md:grid-cols-2">
         <SourceCard title="Google Sheets" mode={sheetsMode()} body="Columns are project, date, author, title, body, and ticket. The first sync in demo mode imports one fresh roster note.">
-          <SyncButton source="sheets" />
+          <SyncButton source="sheets" locked={!access.canWrite} reason={write} />
         </SourceCard>
         <SourceCard title="Notion" mode={notionMode()} body="Looks for Name, Notes, Project, Author, and Date on a database. Demo mode imports one consent note.">
-          <SyncButton source="notion" />
+          <SyncButton source="notion" locked={!access.canWrite} reason={write} />
         </SourceCard>
         <SourceCard title="Tickets" mode={ticketsMode()} body="Demo tickets are already in the inbox. A sync adds one staffing note. Live mode reads Jira when the token is set.">
-          <SyncButton source="tickets" />
+          <SyncButton source="tickets" locked={!access.canWrite} reason={write} />
         </SourceCard>
         <SourceCard title="Make" mode={makeMode()} body="Inbound webhook is POST /api/integrations/make. Outbound events wait in the queue until a person dispatches them.">
-          <DispatchButton />
+          <DispatchButton locked={!access.canAdmin} reason={admin} />
         </SourceCard>
         <SourceCard title="Slack" mode={slackConfigured() ? "live" : "mock"} body="Messages are drafts. Approve on the Drafts page. With a bot token, approval is what sends." />
         <SourceCard title="Email" mode={gmailConfigured() ? "live" : "mock"} body="Email stays a draft until approval. Without a Gmail token, approval records the decision and sends nothing." />
@@ -75,7 +80,7 @@ function SourceCard({
     <article className="card flex flex-col gap-3 p-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="font-serif text-2xl">{title}</h2>
-        <span className={mode === "live" ? "pill pill-low" : "pill pill-neutral"}>{mode === "live" ? "Live" : "Mock"}</span>
+        <span className={mode === "live" ? "pill pill-low" : "pill pill-neutral"}>{mode === "live" ? "Live" : "Demo"}</span>
       </div>
       <p className="text-sm leading-relaxed text-[var(--ink-soft)]">{body}</p>
       {children}

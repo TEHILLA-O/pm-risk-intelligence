@@ -7,6 +7,22 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: marlow
+          POSTGRES_PASSWORD: marlow
+          POSTGRES_DB: marlow
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U marlow -d marlow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://marlow:marlow@localhost:5432/marlow
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,4 +33,5 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
+      - run: npm audit --audit-level=moderate
       - run: npm run build

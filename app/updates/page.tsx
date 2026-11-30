@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ProjectFilter, RunAnalysis, UpdateForm } from "@/components/controls";
 import { formatWhen } from "@/lib/format";
 import { COPY, SOURCE_LABEL } from "@/lib/labels";
+import { pageAccess, writeReason } from "@/lib/auth/access";
 import { getStore } from "@/lib/store/store";
 import { SOURCES, type UpdateSource } from "@/lib/types";
 
@@ -12,7 +13,8 @@ export default async function UpdatesPage({
   searchParams: Promise<{ project?: string; source?: string }>;
 }) {
   const params = await searchParams;
-  const store = getStore();
+  const [store, access] = await Promise.all([getStore(), pageAccess()]);
+  const reason = writeReason(access);
   const now = new Date();
   const projectId = store.projects.some((project) => project.id === params.project) ? params.project : undefined;
   const source = (SOURCES as readonly string[]).includes(params.source ?? "") ? (params.source as UpdateSource) : undefined;
@@ -36,7 +38,7 @@ export default async function UpdatesPage({
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <ProjectFilter projects={store.projects} value={projectId} base="/updates" />
-          <RunAnalysis projectId={projectId} />
+          <RunAnalysis projectId={projectId} locked={!access.canWrite} reason={reason} />
         </div>
       </header>
       <p className="text-sm text-[var(--ink-soft)]">
@@ -77,7 +79,7 @@ export default async function UpdatesPage({
         <aside className="card h-fit p-4">
           <h2 className="font-serif text-xl">Add an update</h2>
           <p className="mb-3 mt-1 text-sm text-[var(--ink-soft)]">It stays unread until you run analysis.</p>
-          <UpdateForm projects={store.projects} />
+          <UpdateForm projects={store.projects} locked={!access.canWrite || store.projects.length === 0} reason={store.projects.length === 0 ? COPY.emptyProjects : reason} />
         </aside>
       </div>
     </div>

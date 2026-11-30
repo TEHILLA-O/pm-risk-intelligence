@@ -1,9 +1,10 @@
+import { api } from "@/lib/http/api";
 import { getStore } from "@/lib/store/store";
 
 export const dynamic = "force-dynamic";
 
-export function GET() {
-  const store = getStore();
+export const GET = api(async () => {
+  const store = await getStore();
   const mitigations = store.risks.flatMap((risk) =>
     risk.mitigations.map((item) => ({
       ...item,
@@ -14,4 +15,4 @@ export function GET() {
     })),
   );
   return Response.json({ mitigations });
-}
+});

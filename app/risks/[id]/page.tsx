@@ -4,11 +4,13 @@ import { DraftButtons, RiskForm } from "@/components/controls";
 import { severityFor } from "@/lib/analysis/score";
 import { formatDate, formatWhen, reviewState } from "@/lib/format";
 import { CATEGORY_LABEL, COPY, IMPACT_LABELS, PROBABILITY_LABELS, SEVERITY_LABEL, STATUS_LABEL } from "@/lib/labels";
+import { pageAccess, writeReason } from "@/lib/auth/access";
 import { getStore } from "@/lib/store/store";
 
 export default async function RiskPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const store = getStore();
+  const [store, access] = await Promise.all([getStore(), pageAccess()]);
+  const reason = writeReason(access);
   const now = new Date();
   const risk = store.risks.find((entry) => entry.id === id);
   if (!risk) notFound();
@@ -86,12 +88,12 @@ export default async function RiskPage({ params }: { params: Promise<{ id: strin
         <div className="grid gap-4">
           <section className="card p-4">
             <h2 className="mb-3 font-serif text-xl">Living register</h2>
-            <RiskForm risk={risk} />
+            <RiskForm risk={risk} locked={!access.canWrite} reason={reason} />
           </section>
           <section className="card p-4">
             <h2 className="mb-2 font-serif text-xl">Tell someone</h2>
             <p className="mb-3 text-sm text-[var(--ink-soft)]">Drafts wait for a person. Nothing is sent from this page.</p>
-            <DraftButtons riskId={risk.id} />
+            <DraftButtons riskId={risk.id} locked={!access.canWrite} reason={reason} />
           </section>
         </div>
       </div>

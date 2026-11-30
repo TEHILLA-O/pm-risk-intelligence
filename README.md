@@ -2,7 +2,7 @@
 
 A living risk register for a project studio. It reads project updates, finds emerging risks, scores probability and impact, recommends mitigations, and keeps owners, triggers, and review dates on one register.
 
-The demo is **Marlow Atelier**, a fictional product studio with eight client projects. Every screen works with no environment variables. Repeated mentions of the same issue fold into one risk instead of opening a twin.
+The demo is **Marlow Atelier**, a fictional product studio with eight client projects. Every screen can be read with no environment variables. Writes stay off until an admin password is set, so a public demo cannot change the register. Repeated mentions of the same issue fold into one risk instead of opening a twin.
 
 Built for [Omnific Hand](https://github.com/TEHILLA-O) by Tehilla Obanor.
 
@@ -43,7 +43,11 @@ Slack notes and emails are drafts. A person has to approve them. Approval sends 
 
 ![Source adapters, including the Make outbox](./public/screenshots/sources.png)
 
-![The same overview on a phone](./public/screenshots/mobile.png)
+![The same overview on a phone, before sign in and persistence](./public/screenshots/before-home.png)
+
+![The overview on a phone after the production pass, read only until a password is set](./public/screenshots/after-home.png)
+
+![Sign in on a phone. With no password set, the page says the demo stays read only](./public/screenshots/after-login.png)
 
 ## Run it
 
@@ -53,7 +57,7 @@ npm test
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Press **Run analysis** on the overview. The two unread updates are a repeat of the Atlas hardware slip and a new fee note on Vesper. The register should fold the first and open the second.
+Open [http://localhost:3000](http://localhost:3000). With no password the register is read only and the banner says so. To try a write locally, set `ADMIN_PASSWORD` and `AUTH_SECRET`, sign in, then press **Run analysis**. The two unread updates are a repeat of the Atlas hardware slip and a new fee note on Vesper. The register should fold the first and open the second.
 
 ```bash
 npm run lint
@@ -61,12 +65,53 @@ npm run typecheck
 npm run build
 ```
 
+## Production deploy
+
+Free tiers only. None of these ask for a card on the plans below.
+
+1. Create a free Postgres database on [Neon](https://neon.tech) or [Supabase](https://supabase.com). Copy the connection string into `DATABASE_URL`.
+2. From this repo, run `npm run db:migrate`. Run `npm run db:seed` only if you want the sample studio. Skip the seed for an empty real register.
+3. Set `AUTH_SECRET` to a long random string, and set `ADMIN_PASSWORD`. Add `EDITOR_PASSWORD` only if someone should edit without approving sends.
+4. Set `API_KEY` so n8n, Make, and other machines can call write routes and `/api/mcp`.
+5. Set `APP_URL` to the public `https` origin. Leave `CORS_ORIGINS` empty unless another site calls the API.
+6. Deploy on the Vercel hobby plan. Put the same variables in the project settings. Do not prefix secrets with `NEXT_PUBLIC`.
+7. Open `/api/health`. `persistence` should be `postgres`, `auth` should be `password`, and each integration should say `live` or `demo`.
+
+Optional free switches, each independent:
+
+| Piece | Variables | Free account |
+| --- | --- | --- |
+| Saved register | `DATABASE_URL` | Neon or Supabase |
+| Sign in | `ADMIN_PASSWORD`, `AUTH_SECRET`, optional `EDITOR_PASSWORD` | None |
+| Machine access | `API_KEY` | None |
+| Other site calling the API | `CORS_ORIGINS` | None |
+| Model | `GEMINI_API_KEY` or `GROQ_API_KEY` or `OPENAI_API_KEY`, optional `AI_PROVIDER` and model name | Gemini, Groq, or OpenAI free tier |
+| Google Sheets | `GOOGLE_SHEETS_API_KEY`, `GOOGLE_SHEETS_ID`, optional `GOOGLE_SHEETS_RANGE` | Google Cloud API key on a public sheet |
+| Notion | `NOTION_API_KEY`, `NOTION_DATABASE_ID` | Notion integration |
+| Tickets | `JIRA_BASE_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN`, optional `JIRA_JQL` | Jira Cloud |
+| Make outbound | `MAKE_WEBHOOK_URL`, optional `MAKE_AUTO_DISPATCH` | Make free scenario |
+| Make inbound | `MAKE_INBOUND_SECRET` plus `API_KEY` or an admin session | Make free scenario |
+| Slack | `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID` | Slack app, sends only after approval |
+| Email | `GMAIL_ACCESS_TOKEN`, `GMAIL_SENDER` | Google OAuth token, sends only after approval |
+| Errors | `SENTRY_DSN` | Sentry developer plan |
+| Public URL | `APP_URL` or `APP_BASE_URL` | None |
+
+Unset means that piece stays in demo. The app still boots.
+
 ## Environment
 
-Nothing is required. Set a variable only for the live adapter you want.
+Nothing is required to read the demo. Set a variable only for the piece you want live.
 
 | Variable | Use |
 | --- | --- |
+| `DATABASE_URL` | Postgres connection string. Unset uses memory. |
+| `AUTH_SECRET` | Signs the session cookie. Set this in production. |
+| `ADMIN_PASSWORD` | Admin sign in. Turns writes on. |
+| `EDITOR_PASSWORD` | Optional editor sign in. Cannot approve or dispatch. |
+| `API_KEY` | Bearer or `x-api-key` for write routes and MCP. |
+| `CORS_ORIGINS` | Comma separated extra origins. |
+| `APP_URL`, `APP_BASE_URL` | Public origin for metadata, sitemap, and n8n. |
+| `SENTRY_DSN` | Server error reports. |
 | `AI_PROVIDER` | `gemini`, `groq`, `openai`, or `rules` |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | Gemini. Default model `gemini-2.5-flash` |
 | `GROQ_API_KEY`, `GROQ_MODEL` | Groq. Default model `llama-3.3-70b-versatile` |
@@ -79,9 +124,15 @@ Nothing is required. Set a variable only for the live adapter you want.
 | `MAKE_INBOUND_SECRET` | If set, inbound Make calls must send header `x-make-secret` |
 | `SLACK_BOT_TOKEN`, `SLACK_CHANNEL_ID` | Send a Slack draft after approval |
 | `GMAIL_ACCESS_TOKEN`, `GMAIL_SENDER` | Send an email draft after approval |
-| `APP_BASE_URL` | Used by the n8n workflow, not by the app itself |
 
 See `.env.example`.
+
+Database commands:
+
+```bash
+npm run db:migrate
+npm run db:seed
+```
 
 ## API and MCP
 

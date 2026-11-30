@@ -1,4 +1,6 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { fetchOutbound } from "@/lib/http/outbound";
 import type { MakeOutboxItem, Project } from "@/lib/types";
 
 export const makeInboundSchema = z.object({
@@ -34,16 +36,19 @@ export async function dispatchMake(item: MakeOutboxItem): Promise<{ status: Make
     return { status: "mock", detail: "Recorded in the mock outbox. Set MAKE_WEBHOOK_URL to deliver it." };
   }
   try {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        event: item.event,
-        sentAt: new Date().toISOString(),
-        ...item.payload,
-      }),
-      signal: AbortSignal.timeout(12_000),
-    });
+    const response = await fetchOutbound(
+      url,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          event: item.event,
+          sentAt: new Date().toISOString(),
+          ...item.payload,
+        }),
+      },
+      { timeoutMs: 12_000, retries: 1 },
+    );
     if (!response.ok) {
       return { status: "failed", detail: `Make responded with ${response.status}.` };
     }
@@ -56,5 +61,8 @@ export async function dispatchMake(item: MakeOutboxItem): Promise<{ status: Make
 export function inboundAuthorized(header: string | null): boolean {
   const secret = process.env.MAKE_INBOUND_SECRET;
   if (!secret) return true;
-  return header === secret;
+  if (!header) return false;
+  const left = createHash("sha256").update(header).digest();
+  const right = createHash("sha256").update(secret).digest();
+  return timingSafeEqual(left, right);
 }

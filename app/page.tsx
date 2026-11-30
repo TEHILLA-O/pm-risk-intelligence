@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { formatWhen, isoDate } from "@/lib/format";
 import { COPY, SEVERITY_LABEL } from "@/lib/labels";
 import { configuredModel } from "@/lib/ai/provider";
+import { pageAccess, writeReason } from "@/lib/auth/access";
 import { getStore } from "@/lib/store/store";
 import { isOpenStatus, type Risk } from "@/lib/types";
 
@@ -21,7 +22,8 @@ export default async function HomePage({
   searchParams: Promise<{ project?: string; probability?: string; impact?: string }>;
 }) {
   const params = await searchParams;
-  const store = getStore();
+  const [store, access] = await Promise.all([getStore(), pageAccess()]);
+  const reason = writeReason(access);
   const now = new Date();
   const projectId = store.projects.some((project) => project.id === params.project) ? params.project : undefined;
   const probability = scoreParam(params.probability);
@@ -54,7 +56,7 @@ export default async function HomePage({
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <ProjectFilter projects={store.projects} value={projectId} />
-          <RunAnalysis projectId={projectId} />
+          <RunAnalysis projectId={projectId} locked={!access.canWrite} reason={reason} />
           <Link className="btn btn-ghost" href="/risks">
             {COPY.openRegister}
           </Link>

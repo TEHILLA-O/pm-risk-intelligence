@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { severityFor } from "@/lib/analysis/score";
-import { HEALTH_LABEL, SEVERITY_LABEL } from "@/lib/labels";
+import { COPY, HEALTH_LABEL, SEVERITY_LABEL } from "@/lib/labels";
 import { getStore } from "@/lib/store/store";
 import { isOpenStatus } from "@/lib/types";
 
-export default function ProjectsPage() {
-  const store = getStore();
+export const metadata = { title: "Projects" };
+
+export default async function ProjectsPage() {
+  const store = await getStore();
   return (
     <div className="grid gap-5">
       <header>
@@ -15,6 +17,7 @@ export default function ProjectsPage() {
           Eight client projects at Marlow Atelier. Open risks roll up from the register.
         </p>
       </header>
+      {store.projects.length === 0 && <p className="card p-4 text-sm">{COPY.emptyProjects}</p>}
       <div className="grid gap-3 md:grid-cols-2">
         {store.projects.map((project) => {
           const risks = store.risks.filter((risk) => risk.projectId === project.id && isOpenStatus(risk.status));

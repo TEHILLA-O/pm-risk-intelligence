@@ -1,3 +1,4 @@
+import { fetchOutbound } from "@/lib/http/outbound";
 import type { Project, ProjectUpdate } from "@/lib/types";
 import { matchProject } from "@/lib/adapters/sheets";
 
@@ -61,16 +62,19 @@ export async function fetchNotionPages(): Promise<NotionPageLike[]> {
   const key = process.env.NOTION_API_KEY;
   const database = process.env.NOTION_DATABASE_ID;
   if (!key || !database) return [];
-  const response = await fetch(`https://api.notion.com/v1/databases/${database}/query`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${key}`,
-      "notion-version": "2022-06-28",
-      "content-type": "application/json",
+  const response = await fetchOutbound(
+    `https://api.notion.com/v1/databases/${database}/query`,
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${key}`,
+        "notion-version": "2022-06-28",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ page_size: 20 }),
     },
-    body: JSON.stringify({ page_size: 20 }),
-    signal: AbortSignal.timeout(12_000),
-  });
+    { timeoutMs: 12_000, retries: 2 },
+  );
   if (!response.ok) throw new Error(`Notion request failed (${response.status}).`);
   const payload = (await response.json()) as { results?: NotionPageLike[] };
   return payload.results ?? [];

@@ -4,8 +4,10 @@ import { EFFORT_LABEL } from "@/lib/labels";
 
 const LABEL = { proposed: "Proposed", accepted: "Accepted", done: "Done" } as const;
 
-export default function MitigationsPage() {
-  const store = getStore();
+export const metadata = { title: "Mitigations" };
+
+export default async function MitigationsPage() {
+  const store = await getStore();
   const projects = new Map(store.projects.map((project) => [project.id, project]));
   const rows = store.risks.flatMap((risk) =>
     risk.mitigations.map((item) => ({ ...item, risk, project: projects.get(risk.projectId)?.name ?? "" })),
@@ -22,6 +24,7 @@ export default function MitigationsPage() {
         </p>
       </header>
       <p className="text-sm text-[var(--ink-soft)]">{open.length} recommendations still open.</p>
+      {rows.length === 0 && <p className="card p-4 text-sm">No mitigation recommendations yet.</p>}
       <ul className="grid gap-3">
         {rows.map((item) => (
           <li key={item.id} className="card flex flex-wrap items-start justify-between gap-3 p-4">

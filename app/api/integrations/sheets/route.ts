@@ -1,12 +1,15 @@
+import { api } from "@/lib/http/api";
 import { syncSheets } from "@/lib/store/store";
+import { jsonError } from "@/lib/http/json";
+import { log } from "@/lib/observe/log";
 
 export const dynamic = "force-dynamic";
 
-export async function POST() {
+export const POST = api(async () => {
   try {
-    const result = await syncSheets();
-    return Response.json(result);
-  } catch {
-    return Response.json({ error: "Sheets could not be read." }, { status: 502 });
+    return Response.json(await syncSheets());
+  } catch (error) {
+    log("error", "sheets.failed", { message: error instanceof Error ? error.message : "error" });
+    return jsonError(502, "Sheets could not be read.");
   }
-}
+}, "write");

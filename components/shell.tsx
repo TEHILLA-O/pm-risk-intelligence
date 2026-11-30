@@ -4,6 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import {
   Cable,
+  ScrollText,
   FolderKanban,
   Inbox,
   LayoutDashboard,
@@ -16,6 +17,8 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SignOut } from "@/components/session";
+import type { PublicAccess } from "@/lib/auth/types";
 import { COPY } from "@/lib/labels";
 
 const NAV = [
@@ -26,6 +29,7 @@ const NAV = [
   { href: "/mitigations", label: COPY.navMitigations, icon: ListChecks },
   { href: "/drafts", label: COPY.drafts, icon: Mail },
   { href: "/sources", label: COPY.sources, icon: Cable },
+  { href: "/audit", label: COPY.audit, icon: ScrollText },
 ];
 
 function active(path: string, href: string) {
@@ -74,7 +78,36 @@ function NavLinks({ path, onNavigate }: { path: string; onNavigate?: () => void 
   );
 }
 
-export function Shell({ children }: { children: React.ReactNode }) {
+function roleLabel(access: PublicAccess) {
+  if (access.role === "admin") return COPY.roleAdmin;
+  if (access.role === "editor") return COPY.roleEditor;
+  return COPY.roleReader;
+}
+
+function Banner({ access }: { access: PublicAccess }) {
+  if (access.authMode === "demo") {
+    return (
+      <p className="banner" role="status">
+        {COPY.demoReadOnly}
+      </p>
+    );
+  }
+  if (!access.signedIn) {
+    return (
+      <p className="banner" role="status">
+        {COPY.signInToChange}{" "}
+        <Link href="/login">{COPY.signIn}</Link>
+      </p>
+    );
+  }
+  return (
+    <p className="banner" role="status">
+      {COPY.signedInAs} {roleLabel(access)}. {access.persistence === "memory" ? COPY.memoryWarning : COPY.savedDb} <SignOut />
+    </p>
+  );
+}
+
+export function Shell({ children, access }: { children: React.ReactNode; access: PublicAccess }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
 
@@ -91,7 +124,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <aside className="sticky top-0 hidden h-dvh flex-col bg-[#161410] px-3 py-5 lg:flex">
           <Wordmark />
           <NavLinks path={path} />
-          <p className="mt-auto px-3 text-xs text-white/45">{COPY.demo}</p>
+          <p className="mt-auto px-3 text-xs text-white/45">
+            {access.authMode === "demo" ? COPY.sidebarDemo : access.persistence === "postgres" ? COPY.savedDb : COPY.sidebarMemory}
+          </p>
         </aside>
         <div className="min-w-0">
           <div className="sticky top-0 z-20 flex items-center justify-between border-b border-[var(--line)] bg-[var(--paper)]/90 px-4 py-3 backdrop-blur lg:hidden">
@@ -102,6 +137,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <span className="font-serif text-lg">Marlow</span>
           </div>
           <main id="content" className="mx-auto w-full max-w-[1180px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
+            <Banner access={access} />
             {children}
           </main>
         </div>

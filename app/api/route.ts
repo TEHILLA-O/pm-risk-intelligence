@@ -1,4 +1,8 @@
-export function GET() {
+import { api } from "@/lib/http/api";
+
+export const dynamic = "force-dynamic";
+
+export const GET = api(async () => {
   return Response.json({
     name: "Intelligent risk management",
     pipeline: [
@@ -23,6 +27,8 @@ export function GET() {
       { method: "GET", path: "/api/drafts" },
       { method: "POST", path: "/api/drafts" },
       { method: "POST", path: "/api/drafts/:id/approve" },
+      { method: "POST", path: "/api/auth/login" },
+      { method: "POST", path: "/api/auth/logout" },
       { method: "POST", path: "/api/integrations/sheets" },
       { method: "POST", path: "/api/integrations/notion" },
       { method: "POST", path: "/api/integrations/tickets" },
@@ -31,4 +37,4 @@ export function GET() {
       { method: "POST", path: "/api/mcp" },
     ],
   });
-}
+});
