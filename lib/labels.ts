@@ -1,0 +1,137 @@
+import type { Category, Effort, ProjectHealth, RiskStatus, Severity, UpdateSource } from "@/lib/types";
+
+export const PROBABILITY_LABELS = ["", "Rare", "Unlikely", "Possible", "Likely", "Almost certain"] as const;
+export const IMPACT_LABELS = ["", "Negligible", "Minor", "Moderate", "Major", "Severe"] as const;
+
+export const CATEGORY_LABEL: Record<Category, string> = {
+  schedule: "Schedule",
+  budget: "Budget",
+  vendor: "Vendor",
+  scope: "Scope",
+  people: "People",
+  quality: "Quality",
+  compliance: "Compliance",
+  technical: "Technical",
+  stakeholder: "Stakeholder",
+};
+
+export const STATUS_LABEL: Record<RiskStatus, string> = {
+  emerging: "Emerging",
+  active: "Active",
+  mitigating: "Mitigating",
+  mitigated: "Mitigated",
+  accepted: "Accepted",
+  closed: "Closed",
+};
+
+export const SEVERITY_LABEL: Record<Severity, string> = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  critical: "Critical",
+};
+
+export const SOURCE_LABEL: Record<UpdateSource, string> = {
+  status_note: "Status note",
+  ticket: "Ticket",
+  google_sheets: "Google Sheets",
+  notion: "Notion",
+  make: "Make",
+  manual: "Manual",
+};
+
+export const EFFORT_LABEL: Record<Effort, string> = {
+  small: "Small",
+  medium: "Medium",
+  large: "Large",
+};
+
+export const HEALTH_LABEL: Record<ProjectHealth, string> = {
+  steady: "Steady",
+  watch: "Watch",
+  pressure: "Pressure",
+};
+
+export const COPY = {
+  product: "Intelligent risk management",
+  studio: "Marlow Atelier",
+  studioNote: "A fictional product studio",
+  lede: "Reviews project updates, finds emerging risks, and recommends mitigations before they become major issues.",
+  demo: "Demo data",
+  run: "Run analysis",
+  running: "Reviewing updates",
+  register: "Risk register",
+  openRegister: "Open register",
+  allProjects: "All projects",
+  newAlerts: "New alerts",
+  newAlertsHint: "Flagged and not yet in treatment",
+  activeRisks: "Active risks",
+  activeRisksHint: "Emerging, active, or mitigating",
+  mitigated: "Mitigated",
+  mitigatedHint: "Closed by a completed action",
+  coverage: "Monitoring coverage",
+  coverageHint: "Open risks with an owner, a trigger, and a review date still ahead",
+  emerging: "Emerging risks",
+  matrix: "Probability and impact",
+  matrixHint: "Five by five. Top right is the corner to watch.",
+  mitigations: "Mitigation recommendations",
+  navMitigations: "Mitigations",
+  monitoring: "Risk monitoring",
+  trend: "Risk trend",
+  trendHint: "Open risks and average score across eight weeks",
+  pipeline: "Workflow",
+  steps: [
+    "Project updates",
+    "Risk identification",
+    "Probability and impact",
+    "Mitigation recommendations",
+    "Risk register",
+  ],
+  repeated: "Repeated signal",
+  overdue: "Review overdue",
+  dueSoon: "Review soon",
+  sources: "Sources",
+  drafts: "Drafts",
+  projects: "Projects",
+  updates: "Updates",
+  risks: "Risks",
+  overview: "Overview",
+  approve: "Approve and send",
+  approvedHeld: "Approved. Nothing was sent because the channel is not connected.",
+  dispatch: "Dispatch queued events",
+  sync: "Sync now",
+  addUpdate: "Add update",
+  save: "Save register",
+  accept: "Accept",
+  markDone: "Mark done",
+  draftSlack: "Draft Slack note",
+  draftEmail: "Draft email",
+  noEmerging: "No emerging risks for this view.",
+  noRisks: "No risks match this view.",
+  noUpdates: "No updates match this view.",
+  clearFilter: "Clear filter",
+  notReviewed: "Not reviewed",
+  folded: "Signals folded into this risk",
+  rulesNote: "Analysis is using the built in rules. Add a provider key to use a model.",
+  fallbackNote: "The model response could not be used, so the rules engine scored this run.",
+  emptyQueue: "Nothing is waiting to go to Make.",
+  skip: "Skip to content",
+  menu: "Menu",
+  close: "Close",
+  owner: "Owner",
+  reviewDate: "Review date",
+  status: "Status",
+  probability: "Probability",
+  impact: "Impact",
+  triggers: "Triggers",
+  signals: "Evidence",
+  model: "Model",
+  heatEmpty: "No open risk in this cell",
+  monitoringCenter: "Active risks",
+  acceptedNote: "Accepted",
+  outbox: "Make outbox",
+  inbound: "Inbound webhook",
+  connected: "Connected",
+  mock: "Mock",
+  live: "Live",
+} as const;

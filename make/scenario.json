@@ -1,0 +1,40 @@
+{
+  "name": "Intelligent risk management",
+  "note": "Make does not import this file as a native blueprint. Recreate the modules, or call the app webhook directly. Pair it with n8n/workflow.json, which runs the same pipeline.",
+  "inbound": {
+    "module": "gateway:CustomWebHook",
+    "then": {
+      "module": "http:ActionSendData",
+      "method": "POST",
+      "url": "{{APP_BASE_URL}}/api/integrations/make",
+      "headers": {
+        "content-type": "application/json",
+        "x-make-secret": "{{MAKE_INBOUND_SECRET}}"
+      },
+      "body": {
+        "project": "{{1.project}}",
+        "projectId": "{{1.projectId}}",
+        "title": "{{1.title}}",
+        "body": "{{1.body}}",
+        "author": "{{1.author}}",
+        "analyze": true
+      }
+    }
+  },
+  "outbound": {
+    "note": "The app queues risk.created, risk.merged, and risk.score_changed. A person dispatches the queue, unless MAKE_AUTO_DISPATCH=true. Point MAKE_WEBHOOK_URL at a Make custom webhook.",
+    "example": {
+      "event": "risk.created",
+      "riskId": "risk_sandbox",
+      "title": "Vendor sandbox still closed",
+      "projectId": "prj_meridian",
+      "project": "Meridian mobile refresh",
+      "probability": 4,
+      "impact": 5,
+      "severity": "critical",
+      "owner": "Jonah Hale",
+      "reviewDate": "2026-12-04",
+      "status": "emerging"
+    }
+  }
+}
