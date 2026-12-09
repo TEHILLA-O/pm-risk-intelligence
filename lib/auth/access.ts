@@ -60,7 +60,7 @@ export function denialMessage(access: PublicAccess, minimum: "editor" | "admin")
   const denied = requireAccess(access, minimum);
   if (!denied) return null;
   if (denied.status === 403 && access.canWrite) return "An admin has to approve that.";
-  if (denied.status === 403) return "This demo is read only. Set an admin password to make changes.";
+  if (denied.status === 403) return "This site is read only. Set an admin password to make changes.";
   if (!authConfigured() && apiKeyConfigured()) return "This request needs an API key.";
   return "Sign in to change the register.";
 }
@@ -69,7 +69,7 @@ export function requireAccess(access: PublicAccess, minimum: "editor" | "admin")
   const allowed = minimum === "admin" ? access.canAdmin : access.canWrite;
   if (allowed) return null;
   if (!authConfigured() && !apiKeyConfigured()) {
-    return jsonError(403, "This demo is read only. Set an admin password to make changes.");
+    return jsonError(403, "This site is read only. Set an admin password to make changes.");
   }
   if (minimum === "admin" && access.canWrite) return jsonError(403, "An admin has to approve that.");
   if (!authConfigured() && apiKeyConfigured()) return jsonError(401, "This request needs an API key.");
